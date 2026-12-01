@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Oculus.Interaction;
 using Oculus.Interaction.Surfaces;
 using TMPro;
@@ -20,11 +21,16 @@ using UnityEngine;
 ///    Wheel (6 cores, 34 feelings, 68 words) as three RadialRings of wedge buttons under
 ///    the selected object, which must be inside a Canvas because the labels are
 ///    TextMeshProUGUI. Undo removes the whole wheel in one step.
+///
+/// 3. Colour Bubble Emotion Wheel Prefab: gives every wedge in Bubble Emotion Wheel Prefab
+///    its colour from the printed wheel. Not undoable with Ctrl+Z (it edits the prefab
+///    file directly); restore the file from git to go back.
 /// </summary>
 public static class RadialMenuTools
 {
     private const string BasePrefabPath = "Assets/Thought Bubble/Prefabs/Poke Button Prefab.prefab";
     private const string WedgePrefabPath = "Assets/Thought Bubble/Prefabs/Poke Wedge Button Prefab.prefab";
+    private const string WheelPrefabPath = "Assets/Thought Bubble/Prefabs/Bubble Emotion Wheel Prefab.prefab";
 
     private const string SurfacePath = "Model/Surface";
     private const string ButtonVisualPath = "Visuals/ButtonVisual";
@@ -353,5 +359,240 @@ public static class RadialMenuTools
         text.text = label;
         PrefabUtility.RecordPrefabInstancePropertyModifications(text);
         return wedge;
+    }
+
+    // ---------------------------------------------------------------------------------
+    // 3. Colouring
+    // ---------------------------------------------------------------------------------
+
+    // Each wedge's fill colour, read off the printed Junto wheel image (the flat colour in
+    // the middle of the wedge, ignoring its text). Same clockwise order as JuntoWheel, one
+    // table per ring. The label is there so the tool can check it is colouring the wedge it
+    // thinks it is: "Satisfied" and "Dismayed" each appear twice in the words ring, with
+    // different colours, so wedges are matched by position and the label only confirms it.
+    // On the print every feeling shares its colour with its second word, and each core
+    // with one of its words, which is why some values repeat.
+    private static readonly (string Label, string Hex)[] CoreColours =
+    {
+        ("Anger", "#F48FB7"), ("Sadness", "#B3BCE3"), ("Surprise", "#B0E4E2"),
+        ("Joy", "#B8E19B"), ("Love", "#F5EF8D"), ("Fear", "#FEB193"),
+    };
+
+    private static readonly (string Label, string Hex)[] FeelingColours =
+    {
+        // Anger
+        ("Rage", "#F69BC4"), ("Exasperated", "#EF9EC7"), ("Irritable", "#E7A2CE"), ("Envy", "#D8A4CB"), ("Disgust", "#C8A3C5"),
+        // Sadness
+        ("Suffering", "#C2B8D9"), ("Sadness", "#C7C2E2"), ("Disappointed", "#C0C5E3"), ("Shameful", "#C5D6EA"),
+        ("Neglected", "#CAE2EE"), ("Despair", "#C6E5E8"),
+        // Surprise
+        ("Stunned", "#C4EAED"), ("Confused", "#CEE8E5"), ("Amazed", "#CDEDE8"), ("Overcome", "#B9E6D2"), ("Moved", "#BBE5D1"),
+        // Joy
+        ("Content", "#BDE4B8"), ("Happy", "#BCE2AF"), ("Cheerful", "#CBE8B0"), ("Proud", "#D5E9AA"),
+        ("Optimistic", "#E0EEB0"), ("Enthusiastic", "#E3F0B8"), ("Elation", "#F2F4C3"), ("Enthralled", "#F5F7C6"),
+        // Love
+        ("Affectionate", "#FCF7BF"), ("Longing", "#FFF6B1"), ("Desire", "#FDF5A0"), ("Tenderness", "#FEE0A0"), ("Peaceful", "#FDD0A7"),
+        // Fear
+        ("Scared", "#FFBBA4"), ("Terror", "#FEAEA5"), ("Insecure", "#FEA3A2"), ("Nervous", "#FEA2A7"), ("Horror", "#FCA1B3"),
+    };
+
+    private static readonly (string Label, string Hex)[] WordColours =
+    {
+        // Anger
+        ("Hate", "#F48FB7"), ("Hostile", "#F69BC4"), ("Agitated", "#E990BE"), ("Frustrated", "#EF9EC7"),
+        ("Annoyed", "#DE95C3"), ("Aggravated", "#E7A2CD"), ("Resentful", "#D191C5"), ("Jealous", "#D8A4CB"),
+        ("Contempt", "#C394C2"), ("Revolted", "#C8A3C5"),
+        // Sadness
+        ("Agony", "#B3A6D4"), ("Hurt", "#C2B8DA"), ("Depressed", "#B8ADD8"), ("Sorrow", "#C7C2E2"),
+        ("Dismayed", "#B1B4DD"), ("Displeased", "#C0C5E3"), ("Regretful", "#BACAE4"), ("Guilty", "#C5D6EA"),
+        ("Isolated", "#B7D4E4"), ("Lonely", "#CAE2EE"), ("Grief", "#B5DAE2"), ("Powerless", "#C6E5E8"),
+        // Surprise
+        ("Shocked", "#B6E3E9"), ("Dismayed", "#C4EAED"), ("Disillusioned", "#BEE2DC"), ("Perplexed", "#CEE8E5"),
+        ("Astonished", "#B9E8E2"), ("Awe-struck", "#CDEDE8"), ("Speechless", "#B9E5D2"), ("Astounded", "#CAEADB"),
+        ("Stimulated", "#ABDFC8"), ("Touched", "#BBE5D1"),
+        // Joy
+        ("Pleased", "#AADCA7"), ("Satisfied", "#BDE4B8"), ("Amused", "#ACDD9C"), ("Delighted", "#BCE2AF"),
+        ("Jovial", "#B8E19B"), ("Blissful", "#CBE8B0"), ("Triumphant", "#C6E59D"), ("Illustrious", "#D5E9AA"),
+        ("Eager", "#D6E99A"), ("Hopeful", "#E0EEB0"), ("Excited", "#DCEBA8"), ("Zeal", "#E3F0B8"),
+        ("Euphoric", "#ECF0B5"), ("Jubilation", "#F2F4C3"), ("Enchanted", "#ECF0B5"), ("Rapture", "#F5F7C6"),
+        // Love
+        ("Romantic", "#FCF4AC"), ("Fondness", "#FCF7BF"), ("Sentimental", "#FBF49C"), ("Attracted", "#FEF6B1"),
+        ("Passion", "#FDEE8F"), ("Infatuation", "#FDF5A0"), ("Caring", "#FED992"), ("Compassionate", "#FDE0A0"),
+        ("Relieved", "#FEC89A"), ("Satisfied", "#FDD0A7"),
+        // Fear
+        ("Frightened", "#FDB193"), ("Helpless", "#FEBBA4"), ("Panic", "#FDA192"), ("Hysterical", "#FDAEA5"),
+        ("Inferior", "#F99691"), ("Inadequate", "#FDA3A2"), ("Worried", "#F89496"), ("Anxious", "#FEA2A7"),
+        ("Mortified", "#F892A0"), ("Dread", "#FCA1B3"),
+    };
+
+    // The print only gives the resting colour. Hover and press are made from it the same way
+    // the base Poke Button Prefab's light blue has a lighter hover and a deeper, stronger press,
+    // so each wedge keeps its own hue instead of flashing the base prefab's blue.
+    private const float HoverTowardWhite = 0.35f;   // hover = 35% of the way to white
+    private const float PressSaturationAdd = 0.35f; // press = more saturated...
+    private const float PressBrightness = 0.75f;    // ...and a quarter darker
+
+    // The base buttons are half see-through (alpha 0.5) and the button shader blends with
+    // what is behind them. Solid here so the wedges show the printed colours, not a mix.
+    private const float WedgeAlpha = 1f;
+
+    private readonly struct WedgeColourJob
+    {
+        public readonly InteractableColorVisual Visual;
+        public readonly RoundedBoxProperties Box;
+        public readonly Color Colour;
+
+        public WedgeColourJob(InteractableColorVisual visual, RoundedBoxProperties box, Color colour)
+        {
+            Visual = visual;
+            Box = box;
+            Colour = colour;
+        }
+    }
+
+    [MenuItem("Thought Bubble/Radial Menu/3 - Colour Bubble Emotion Wheel Prefab")]
+    private static void ColourEmotionWheelPrefab()
+    {
+        // LoadPrefabContents reads the file on disk. If the prefab is also open in Prefab
+        // Mode, saving here and saving there would overwrite each other.
+        PrefabStage openStage = PrefabStageUtility.GetCurrentPrefabStage();
+        if (openStage != null && openStage.assetPath == WheelPrefabPath)
+        {
+            Debug.LogError("[RadialMenuTools] Bubble Emotion Wheel Prefab is open in Prefab Mode. Save or discard " +
+                           "your changes there and leave Prefab Mode, then run this again. Nothing was changed.");
+            return;
+        }
+
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(WheelPrefabPath) == null)
+        {
+            Debug.LogError($"[RadialMenuTools] '{WheelPrefabPath}' not found. Nothing was changed.");
+            return;
+        }
+
+        GameObject root = PrefabUtility.LoadPrefabContents(WheelPrefabPath);
+        try
+        {
+            // Check all three rings before changing anything, so a mismatch can't leave the
+            // wheel half coloured. Non-short-circuit & so one run reports every problem.
+            var jobs = new List<WedgeColourJob>();
+            bool ok = CollectRing(root, "Ring 1 - Core", CoreColours, jobs)
+                      & CollectRing(root, "Ring 2 - Feelings", FeelingColours, jobs)
+                      & CollectRing(root, "Ring 3 - Words", WordColours, jobs);
+            if (!ok)
+            {
+                Debug.LogError("[RadialMenuTools] The wheel doesn't match the colour tables (see the errors above). " +
+                               "Nothing was changed.");
+                return;
+            }
+
+            foreach (WedgeColourJob job in jobs)
+                ApplyWedgeColour(job);
+
+            PrefabUtility.SaveAsPrefabAsset(root, WheelPrefabPath);
+            Debug.Log($"[RadialMenuTools] Coloured {jobs.Count} wedges in '{WheelPrefabPath}'.");
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+    }
+
+    // Pairs each wedge in the named ring with its colour, in Hierarchy order. Returns false
+    // (and logs why) if the ring is missing, has the wrong number of wedges, or a wedge's
+    // label isn't the one expected at that position.
+    private static bool CollectRing(GameObject root, string ringName, (string Label, string Hex)[] colours,
+                                    List<WedgeColourJob> jobs)
+    {
+        RadialRing ring = null;
+        foreach (RadialRing candidate in root.GetComponentsInChildren<RadialRing>(true))
+        {
+            if (candidate.name == ringName)
+            {
+                ring = candidate;
+                break;
+            }
+        }
+
+        if (ring == null)
+        {
+            Debug.LogError($"[RadialMenuTools] No RadialRing named '{ringName}' in the wheel prefab.");
+            return false;
+        }
+
+        var wedges = new List<PokeWedge>();
+        foreach (Transform child in ring.transform)
+        {
+            if (child.TryGetComponent(out PokeWedge wedge))
+                wedges.Add(wedge);
+        }
+
+        if (wedges.Count != colours.Length)
+        {
+            Debug.LogError($"[RadialMenuTools] '{ringName}' has {wedges.Count} wedges; the colour table expects {colours.Length}.");
+            return false;
+        }
+
+        bool ok = true;
+        for (int i = 0; i < wedges.Count; i++)
+        {
+            Transform visual = wedges[i].transform.Find(ButtonVisualPath);
+            var colourVisual = visual != null ? visual.GetComponent<InteractableColorVisual>() : null;
+            var box = visual != null ? visual.GetComponent<RoundedBoxProperties>() : null;
+            var label = visual != null ? visual.GetComponentInChildren<TMP_Text>(true) : null;
+
+            if (colourVisual == null || box == null || label == null)
+            {
+                Debug.LogError($"[RadialMenuTools] '{wedges[i].name}' in '{ringName}' is missing InteractableColorVisual, " +
+                               $"RoundedBoxProperties or its label under '{ButtonVisualPath}'.");
+                ok = false;
+                continue;
+            }
+
+            string expected = colours[i].Label;
+            if (label.text.Trim() != expected)
+            {
+                Debug.LogError($"[RadialMenuTools] Wedge {i + 1} of '{ringName}' says '{label.text}', but the colour " +
+                               $"table expects '{expected}' there. Were wedges reordered or renamed?");
+                ok = false;
+                continue;
+            }
+
+            if (!ColorUtility.TryParseHtmlString(colours[i].Hex, out Color colour))
+            {
+                Debug.LogError($"[RadialMenuTools] '{colours[i].Hex}' for '{expected}' is not a valid colour.");
+                ok = false;
+                continue;
+            }
+
+            jobs.Add(new WedgeColourJob(colourVisual, box, colour));
+        }
+
+        return ok;
+    }
+
+    private static void ApplyWedgeColour(WedgeColourJob job)
+    {
+        Color normal = job.Colour;
+        normal.a = WedgeAlpha;
+
+        Color hover = Color.Lerp(job.Colour, Color.white, HoverTowardWhite);
+        hover.a = WedgeAlpha;
+
+        Color.RGBToHSV(job.Colour, out float hue, out float saturation, out float value);
+        Color press = Color.HSVToRGB(hue, Mathf.Min(1f, saturation + PressSaturationAdd), value * PressBrightness);
+        press.a = WedgeAlpha;
+
+        // The colours used in Play mode. InteractableColorVisual fades between them as the
+        // button is hovered and pressed. Disabled is left as the base prefab's grey.
+        var visualSo = new SerializedObject(job.Visual);
+        visualSo.FindProperty("_normalColorState.Color").colorValue = normal;
+        visualSo.FindProperty("_hoverColorState.Color").colorValue = hover;
+        visualSo.FindProperty("_selectColorState.Color").colorValue = press;
+        visualSo.ApplyModifiedPropertiesWithoutUndo();
+
+        // The colour shown in the Editor outside Play mode.
+        var boxSo = new SerializedObject(job.Box);
+        boxSo.FindProperty("_color").colorValue = normal;
+        boxSo.ApplyModifiedPropertiesWithoutUndo();
     }
 }

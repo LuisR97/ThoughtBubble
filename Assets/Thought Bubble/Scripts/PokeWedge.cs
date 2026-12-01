@@ -92,7 +92,6 @@ public class PokeWedge : MonoBehaviour
     private void OnEnable()
     {
         Rebuild();
-        _pokeButton.WhenSelect.AddListener(PrintLabel);
     }
 
     // The mesh is regenerated on every enable, so free it on every disable. This also
@@ -108,8 +107,6 @@ public class PokeWedge : MonoBehaviour
         else
             DestroyImmediate(_mesh);
         _mesh = null;
-
-        _pokeButton.WhenSelect.RemoveListener(PrintLabel);
     }
 
     // Only flag the rebuild here. Assigning a mesh or moving a UI RectTransform inside
@@ -344,12 +341,5 @@ public class PokeWedge : MonoBehaviour
             _label.localRotation = rotation;
         if (_label.sizeDelta != size)
             _label.sizeDelta = size;
-    }
-
-    private void PrintLabel(PointerEvent pointerEvent)
-    {
-        string labelString = _label.gameObject.GetComponent<TMPro.TextMeshProUGUI>().text;
-        ScenePropReference.Instance.debugOnScreenText2.text = "Last Poke Button Pressed: " + labelString;
-        Debug.Log("Last Poke Button Pressed: " + labelString);
     }
 }

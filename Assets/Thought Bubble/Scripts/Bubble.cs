@@ -27,6 +27,13 @@ public class Bubble : MonoBehaviour
         public bool isMovingClockwise;
         public bool isOrbiting;
         public string audioFilePath;      // relative to Application.persistentDataPath
+
+        // The emotion picked on the emotion wheel: the pressed wedge's label, e.g. "Frustrated".
+        // Null until one is picked, and for bubbles saved before this field existed.
+        // Its colour isn't stored separately: picking an emotion recolours the bubble, and
+        // r/g/b/a above already save the bubble's colour.
+        public string emotion;
+
         public Data() { }                 // required for JSON deserialization
 
         /// <summary>True when this bubble has audio that still needs transcribing.</summary>
@@ -81,5 +88,27 @@ public class Bubble : MonoBehaviour
         if (_color != null) _color.Color = incomingData.Color;
         if (incomingData.isOrbiting && _orbit != null)
             _orbit.ResumeOrbit(incomingData.isMovingClockwise);
+    }
+
+    /// <summary>
+    /// Gives this bubble an emotion from the emotion wheel: recolours it and records both
+    /// in <see cref="BubbleData"/>. This does not write the save file; the caller does.
+    /// </summary>
+    public void SetEmotion(string emotion, Color color)
+    {
+        data.emotion = emotion;
+
+        // Keep the bubble's own transparency. The wheel's colours are solid because the
+        // wheel is UI, not because the bubble should become solid.
+        if (_color != null)
+        {
+            color.a = _color.Color.a;
+            _color.Color = color;
+        }
+
+        // CaptureSnapshot copies the colour in again at save time. Writing it here as well
+        // means BubbleData is right straight away, not only after the next save.
+        data.r = (int)(color.r * 255); data.g = (int)(color.g * 255);
+        data.b = (int)(color.b * 255); data.a = (int)(color.a * 255);
     }
 }

@@ -2,12 +2,14 @@ using Oculus.Interaction;
 using UnityEngine;
 using TMPro;
 using UnityEngine.Events;
+using System;
+using Oculus.Interaction.Input;
 
 public class BubbleMenu : MonoBehaviour
 {
     private ScenePropReference scenePropReference; //TODO make sure this reference still works after being made private
-    public PointableUnityEventWrapper playAudioButton, pauseAudioButton, rewindAudioButton;
-    private PokeInteractableToggle playAudioButtonToggle, pauseAudioButtonToggle, rewindAudioButtonToggle;
+    public PointableUnityEventWrapper playAudioButton, pauseAudioButton, rewindAudioButton, chooseColorButton;
+    private PokeInteractableToggle playAudioButtonToggle, pauseAudioButtonToggle, rewindAudioButtonToggle, chooseColorButtonToggle;
     //The delete button is owned by BubbleDeleter (also on this menu object).
     //TODO add text scroll with audio transcription
     public TMP_Text audioLengthText, timeCounterText;
@@ -26,10 +28,12 @@ public class BubbleMenu : MonoBehaviour
         playAudioButtonToggle = playAudioButton.gameObject.GetComponent<PokeInteractableToggle>();
         pauseAudioButtonToggle = pauseAudioButton.gameObject.GetComponent<PokeInteractableToggle>();
         rewindAudioButtonToggle = rewindAudioButton.gameObject.GetComponent<PokeInteractableToggle>();
+        chooseColorButtonToggle = chooseColorButton.gameObject.GetComponent<PokeInteractableToggle>();
 
         playAudioButton.WhenSelect.AddListener(PlayOrResumeAudio);
         pauseAudioButton.WhenSelect.AddListener(PauseAudio);
         rewindAudioButton.WhenSelect.AddListener(RewindAudio);
+
     }
     void Start()
     {
