@@ -1,4 +1,5 @@
 using Oculus.Interaction;
+using ThoughtBubble;
 using UnityEngine;
 
 public class BubbleInstantiator : MonoBehaviour
@@ -9,6 +10,17 @@ public class BubbleInstantiator : MonoBehaviour
     public GameObject currentDummyBubble;
     [Tooltip("Where new bubbles appear. Leave empty to spawn at this object's position.")]
     [SerializeField] private Transform _spawnPoint;
+    [Tooltip("The emotion wheel (Bubble Emotion Wheel Menu). Hidden when the new bubble is " +
+             "confirmed or cancelled. The Create screen stays open after both, so the " +
+             "Emotion Wheel Opener on it doesn't hide the wheel then.")]
+    [SerializeField] private GameObject _emotionWheel;
+
+    // The emotion picked on the emotion wheel for the bubble being created, and its colour.
+    // Kept here because the real bubble doesn't exist until Confirm; SpawnBubble hands both
+    // over to it. Null when no emotion has been picked.
+    private string _newBubbleEmotion;
+    private Color _newBubbleColor;
+
     private PointableUnityEventWrapper buttonEventWrapper;
     private SavedBubbleData bubbleData;
     private MicrophoneRecorder microphoneRecorder;
@@ -57,6 +69,11 @@ public class BubbleInstantiator : MonoBehaviour
 
         GameObject bubbleObject = Instantiate(_bubblePrefab, origin.position, origin.rotation);
         Bubble bubble = bubbleObject.GetComponent<Bubble>();
+        // Hand over the emotion picked while the dummy stood in for this bubble. SetEmotion
+        // recolours it too, keeping the real bubble's own transparency.
+        if (_newBubbleEmotion != null)
+            bubble.SetEmotion(_newBubbleEmotion, _newBubbleColor);
+        EndEmotionChoice();
         // Finalize any in-progress recording and close the mic before saving it.
         if (microphoneRecorder != null) microphoneRecorder.CoolMic();
         bubble.BubbleData.audioFilePath = microphoneRecorder.SaveLastRecordingToFile();
@@ -67,10 +84,45 @@ public class BubbleInstantiator : MonoBehaviour
             bubbleTranscriber.Enqueue(bubble);
         else
             Debug.LogWarning($"{nameof(BubbleInstantiator)}: no BubbleTranscriber on ScenePropReference; bubble will have no transcription.", this);
-        // Track the live bubble so it's included in saves. It keeps the prefab's
-        // default color; its state is snapshotted from the live components at save time.
+        // Track the live bubble so it's included in saves. It keeps the prefab's default
+        // color unless an emotion was picked above; its state, emotion included, is
+        // snapshotted from the live components at save time.
         bubbleData.Register(bubble);
         return bubbleObject;
+    }
+
+    /// <summary>
+    /// True while a new bubble is being made: from Create until Confirm or Cancel, while the
+    /// dummy bubble stands in for it.
+    /// </summary>
+    public bool IsCreatingBubble => currentDummyBubble != null;
+
+    /// <summary>
+    /// Records the emotion picked on the emotion wheel for the bubble being created, and tints
+    /// the dummy bubble to preview it. The real bubble gets both when it is confirmed.
+    /// </summary>
+    public void SetNewBubbleEmotion(string emotion, Color color)
+    {
+        _newBubbleEmotion = emotion;
+        _newBubbleColor = color;
+
+        BubbleColor dummyColor = currentDummyBubble != null ? currentDummyBubble.GetComponent<BubbleColor>() : null;
+        if (dummyColor != null)
+        {
+            // Keep the dummy's own transparency, the same way Bubble.SetEmotion keeps a real
+            // bubble's.
+            color.a = dummyColor.Color.a;
+            dummyColor.Color = color;
+        }
+    }
+
+    // Forgets the picked emotion and hides the wheel once the bubble is confirmed or
+    // cancelled, so one bubble's choice never carries over to the next.
+    private void EndEmotionChoice()
+    {
+        _newBubbleEmotion = null;
+        if (_emotionWheel != null)
+            _emotionWheel.SetActive(false);
     }
 
     public void SpawnDummyBubble(PointerEvent evt)
@@ -84,6 +136,10 @@ public class BubbleInstantiator : MonoBehaviour
         Transform origin = _spawnPoint != null ? _spawnPoint : transform;
         GameObject bubbleObject = Instantiate(dummyBubblePrefab, origin.position, origin.rotation);
         currentDummyBubble = bubbleObject;
+
+        // Fresh create flow: start with no emotion picked. Return to Main Menu doesn't end the
+        // flow through Confirm or Cancel, so a choice from before it could still be here.
+        _newBubbleEmotion = null;
 
         if (microphoneRecorder != null)
         {
@@ -108,6 +164,7 @@ public class BubbleInstantiator : MonoBehaviour
             Destroy(currentDummyBubble);
             currentDummyBubble = null;
         }
+        EndEmotionChoice();
 
         // Cancelled the create flow — close the mic (any recording is discarded).
         if (microphoneRecorder != null) microphoneRecorder.CoolMic();

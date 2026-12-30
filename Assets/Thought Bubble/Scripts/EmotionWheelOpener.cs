@@ -3,23 +3,31 @@ using Oculus.Interaction.Input;
 using UnityEngine;
 
 /// <summary>
-/// Lives on the Bubble Menu. When its "open emotion wheel" button is pressed, shows the
-/// emotion wheel beside the menu on the side of the hand that is NOT holding the bubble,
+/// Shows the emotion wheel beside a menu when that menu's "open emotion wheel" button is
+/// pressed. One copy lives on the Bubble Menu and one on the Create New Bubble Screen; both
+/// open the same wheel.
+///
+/// On the Bubble Menu the wheel goes on the side of the hand that is NOT holding the bubble,
 /// so the free hand can poke it. Bubble in the left hand: the wheel appears at the
 /// right-hand anchor. Bubble in the right hand: at the left-hand anchor.
+///
+/// On the Create screen no bubble is held (the new bubble is still the dummy, which no hand
+/// holds), so the right-hand anchor is used. Put that screen's one anchor in both slots.
 ///
 /// The wheel is placed once per press rather than followed every frame. That matches the
 /// menu itself: AppearInFrontOfUser places the Bubble Menu once when it opens and then
 /// leaves it where it is.
 ///
-/// The wheel is hidden whenever the Bubble Menu closes, so it never lingers after the
-/// bubble is released. That also hides it at startup: the wheel stays active in the scene
-/// so its poke buttons can finish initializing, and when the Bubble Menu's
-/// PreInitializeHidden closes the menu after its warm-up, the wheel is hidden with it.
+/// The wheel is hidden whenever the object this sits on closes, so it never lingers: for the
+/// Bubble Menu, when the bubble is released; for the Create screen, when Return to Main Menu
+/// closes it. (Confirm and Cancel leave the Create screen open, so BubbleInstantiator hides
+/// the wheel for those.) That also hides it at startup: the wheel stays active in the scene
+/// so its poke buttons can finish initializing, and when PreInitializeHidden closes these
+/// menus after their warm-up, the wheel is hidden with them.
 /// </summary>
 public class EmotionWheelOpener : MonoBehaviour
 {
-    [Tooltip("The Bubble Menu button that opens the emotion wheel (the object with its " +
+    [Tooltip("The button on this menu that opens the emotion wheel (the object with its " +
              "Pointable Unity Event Wrapper).")]
     [SerializeField] private PointableUnityEventWrapper _openWheelButton;
 
@@ -29,11 +37,13 @@ public class EmotionWheelOpener : MonoBehaviour
     [SerializeField] private GameObject _emotionWheel;
 
     [Tooltip("Where the wheel goes when the bubble is held in the LEFT hand, so the right " +
-             "hand can press it (Radial Menu Transform for Right Hand Use).")]
+             "hand can press it (Radial Menu Transform for Right Hand Use). Also used when no " +
+             "bubble is held, as on the Create screen.")]
     [SerializeField] private Transform _rightHandUseAnchor;
 
     [Tooltip("Where the wheel goes when the bubble is held in the RIGHT hand, so the left " +
-             "hand can press it (Radial Menu Transform for Left Hand Use).")]
+             "hand can press it (Radial Menu Transform for Left Hand Use). On the Create " +
+             "screen, put the same anchor here as in Right Hand Use Anchor.")]
     [SerializeField] private Transform _leftHandUseAnchor;
 
     private void Awake()
@@ -74,17 +84,12 @@ public class EmotionWheelOpener : MonoBehaviour
 
         Bubble bubble = ScenePropReference.Instance != null ? ScenePropReference.Instance.currentBubbleBeingGrabbed : null;
         BubbleHoldingHands holder = bubble != null ? bubble.GetComponent<BubbleHoldingHands>() : null;
-        if (holder == null)
-        {
-            Debug.LogWarning($"{nameof(EmotionWheelOpener)}: no bubble is currently being grabbed.", this);
-            return;
-        }
 
         // The left hand is only the free one when the right hand alone is holding. Every
-        // other case (left hand only, both hands, or the hand couldn't be told) uses the
-        // right-hand side.
-        bool heldInLeft = holder.IsHeldBy(Handedness.Left);
-        bool heldInRight = holder.IsHeldBy(Handedness.Right);
+        // other case (left hand only, both hands, the hand couldn't be told, or no bubble
+        // held at all, as on the Create screen) uses the right-hand side.
+        bool heldInLeft = holder != null && holder.IsHeldBy(Handedness.Left);
+        bool heldInRight = holder != null && holder.IsHeldBy(Handedness.Right);
         Transform anchor = heldInRight && !heldInLeft ? _leftHandUseAnchor : _rightHandUseAnchor;
 
         // Position comes from the anchor, a child of the Bubble Menu, so the wheel lands
